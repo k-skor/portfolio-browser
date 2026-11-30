@@ -15,37 +15,14 @@ import pl.krzyssko.portfoliobrowser.platform.ConfigurationData
 import pl.krzyssko.portfoliobrowser.platform.ConfigurationSaver
 
 class InMemoryConfigurationSaver(
-    initialData: ConfigurationData = ConfigurationData()
+    override var data: ConfigurationData = ConfigurationData()
 ) : ConfigurationSaver {
-    private var storedData: ConfigurationData = initialData
-
-    override val data: ConfigurationData
-        get() = restore()
-
-    override fun save(data: ConfigurationData) {
-        storedData = data
+    override fun update(data: ConfigurationData) {
+        this.data = data
     }
-
-    override fun restore(defaults: ConfigurationData?): ConfigurationData = ConfigurationData(
-        gitHubApiUser = storedData.gitHubApiUser.takeIf { !it.isNullOrBlank() } ?: defaults?.gitHubApiUser,
-        gitHubApiToken = storedData.gitHubApiToken.takeIf { !it.isNullOrBlank() } ?: defaults?.gitHubApiToken,
-        lastSignInMethod = storedData.lastSignInMethod.takeIf { !it.isNullOrBlank() } ?: defaults?.lastSignInMethod,
-        azureSearchEndpoint = storedData.azureSearchEndpoint.takeIf { !it.isNullOrBlank() } ?: defaults?.azureSearchEndpoint,
-        azureSearchIndex = storedData.azureSearchIndex.takeIf { !it.isNullOrBlank() } ?: defaults?.azureSearchIndex,
-        azureTenantId = storedData.azureTenantId.takeIf { !it.isNullOrBlank() } ?: defaults?.azureTenantId,
-        azureClientId = storedData.azureClientId.takeIf { !it.isNullOrBlank() } ?: defaults?.azureClientId,
-        azureClientSecret = storedData.azureClientSecret.takeIf { !it.isNullOrBlank() } ?: defaults?.azureClientSecret,
-        azureApiToken = storedData.azureApiToken.takeIf { !it.isNullOrBlank() } ?: defaults?.azureApiToken,
-        azureApiRefreshToken = storedData.azureApiRefreshToken.takeIf { !it.isNullOrBlank() } ?: defaults?.azureApiRefreshToken,
-        azureScope = storedData.azureScope.takeIf { !it.isNullOrBlank() } ?: defaults?.azureScope
-    )
 
     override fun clear() {
-        storedData = ConfigurationData()
-    }
-
-    override fun update(data: ConfigurationData) {
-        save(data)
+        data = ConfigurationData()
     }
 }
 

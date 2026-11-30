@@ -33,7 +33,10 @@ import pl.krzyssko.portfoliobrowser.business.ProjectsList
 import pl.krzyssko.portfoliobrowser.business.UserProfile
 import pl.krzyssko.portfoliobrowser.db.Firestore
 import pl.krzyssko.portfoliobrowser.db.getFirestore
+import pl.krzyssko.portfoliobrowser.platform.Configuration
+import pl.krzyssko.portfoliobrowser.platform.ConfigurationSaver
 import pl.krzyssko.portfoliobrowser.platform.Logging
+import pl.krzyssko.portfoliobrowser.platform.getConfiguration
 import pl.krzyssko.portfoliobrowser.platform.getLogging
 import pl.krzyssko.portfoliobrowser.repository.AzureSearchRepository
 import pl.krzyssko.portfoliobrowser.repository.CategoriesRepository
@@ -51,6 +54,9 @@ val NAMED_FIRESTORE = named("firestore")
 val NAMED_AZURE = named("azure")
 
 fun sharedAppModule() = module {
+    includes(platformModule())
+
+    single<Configuration> { getConfiguration(get()) } bind ConfigurationSaver::class
 
     single { GitHubApi(get(qualifier = NAMED_GITHUB), get()) } bind Api::class
     single { AzureSearchApi(get(qualifier = NAMED_AZURE), get()) } bind AzureApi::class

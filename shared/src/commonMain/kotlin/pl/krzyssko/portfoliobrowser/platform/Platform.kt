@@ -22,10 +22,8 @@ data class ConfigurationData(
 
 interface ConfigurationSaver {
     val data: ConfigurationData
-    fun save(data: ConfigurationData)
-    fun restore(defaults: ConfigurationData? = null): ConfigurationData
-    fun clear()
     fun update(data: ConfigurationData)
+    fun clear()
 }
 
 interface VaultProvider {
@@ -41,7 +39,7 @@ abstract class Configuration(vaultProvider: VaultProvider) : ConfigurationSaver 
         vaultProvider.vault
     }
 
-    override fun save(data: ConfigurationData) {
+    protected open fun save(data: ConfigurationData) {
         with(data) {
             gitHubApiUser?.let { vault.set("$KEY_CONFIG.gitHubApiUser", it) } ?: vault.deleteObject("$KEY_CONFIG.gitHubApiUser")
             gitHubApiToken?.let { vault.set("$KEY_CONFIG.gitHubApiToken", it) } ?: vault.deleteObject("$KEY_CONFIG.gitHubApiToken")
@@ -57,7 +55,7 @@ abstract class Configuration(vaultProvider: VaultProvider) : ConfigurationSaver 
         }
     }
 
-    override fun restore(defaults: ConfigurationData?): ConfigurationData {
+    protected open fun restore(defaults: ConfigurationData? = null): ConfigurationData {
         return ConfigurationData(
             gitHubApiUser = vault.string("$KEY_CONFIG.gitHubApiUser").takeIf { !it.isNullOrBlank() } ?: defaults?.gitHubApiUser,
             gitHubApiToken = vault.string("$KEY_CONFIG.gitHubApiToken").takeIf { !it.isNullOrBlank() } ?: defaults?.gitHubApiToken,

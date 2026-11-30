@@ -1,8 +1,6 @@
 package pl.krzyssko.portfoliobrowser.platform
 
-import android.content.Context
 import android.util.Log
-import com.liftric.kvault.KVault
 import mu.KotlinLogging
 import pl.krzyssko.portfoliobrowser.BuildConfig
 
@@ -10,21 +8,18 @@ class AndroidPlatform : Platform {
     override val name: String = "Android ${android.os.Build.VERSION.SDK_INT}"
 }
 
-class AndroidConfiguration(private val appContextHandle: Any?): Configuration() {
-    override val vault by lazy { KVault(appContextHandle as Context, "private_config") }
-    override var config: Config
-        get() = restore()
-        set(value) = save(value)
+class AndroidConfiguration(vaultProvider: VaultProvider) : Configuration(vaultProvider) {
+    override fun restore(defaults: ConfigurationData?): ConfigurationData =
+        super.restore(defaults ?: DEFAULTS)
 
-    override fun restore(): Config {
-        val restored = super.restore()
-        return restored.copy(
-            azureTenantId = restored.azureTenantId.takeIf { !it.isNullOrBlank() } ?: BuildConfig.azureTenantId,
-            azureClientId = restored.azureClientId.takeIf { !it.isNullOrBlank() } ?: BuildConfig.azureClientId,
-            azureClientSecret = restored.azureClientSecret.takeIf { !it.isNullOrBlank() } ?: BuildConfig.azureClientSecret,
-            azureSearchEndpoint = restored.azureSearchEndpoint.takeIf { !it.isNullOrBlank() } ?: BuildConfig.azureSearchEndpoint,
-            azureSearchIndex = restored.azureSearchIndex.takeIf { !it.isNullOrBlank() } ?: BuildConfig.azureSearchIndex,
-            azureScope = restored.azureScope.takeIf { !it.isNullOrBlank() } ?: BuildConfig.azureScope,
+    companion object {
+        val DEFAULTS = ConfigurationData(
+            azureTenantId = BuildConfig.azureTenantId,
+            azureClientId = BuildConfig.azureClientId,
+            azureClientSecret = BuildConfig.azureClientSecret,
+            azureSearchEndpoint = BuildConfig.azureSearchEndpoint,
+            azureSearchIndex = BuildConfig.azureSearchIndex,
+            azureScope = BuildConfig.azureScope,
         )
     }
 }
@@ -46,5 +41,5 @@ class AndroidLogging: Logging {
 }
 
 actual fun getPlatform(): Platform = AndroidPlatform()
-actual fun getConfiguration(appContextHandle: Any?): Configuration = AndroidConfiguration(appContextHandle)
+actual fun getConfiguration(vaultProvider: VaultProvider): Configuration = AndroidConfiguration(vaultProvider)
 actual fun getLogging(): Logging = AndroidLogging()

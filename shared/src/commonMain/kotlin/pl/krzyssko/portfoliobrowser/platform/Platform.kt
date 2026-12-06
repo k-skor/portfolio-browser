@@ -6,7 +6,7 @@ interface Platform {
     val name: String
 }
 
-data class Config(
+data class ConfigurationData(
     val gitHubApiUser: String? = null,
     val gitHubApiToken: String? = null,
     val lastSignInMethod: String? = null,
@@ -20,52 +20,63 @@ data class Config(
     val azureScope: String? = null
 )
 
-abstract class Configuration {
-    abstract val vault: KVault
-    abstract var config: Config
+interface ConfigurationSaver {
+    val data: ConfigurationData
+    fun update(data: ConfigurationData)
+    fun clear()
+}
 
-    fun update(config: Config) {
-        this.config = config
+interface VaultProvider {
+    val vault: KVault
+}
+
+abstract class Configuration(vaultProvider: VaultProvider) : ConfigurationSaver {
+
+    override val data: ConfigurationData
+        get() = restore()
+
+    private val vault by lazy {
+        vaultProvider.vault
     }
 
-    fun save(config: Config) {
-        config.gitHubApiUser?.let { vault.set("$KEY_CONFIG.gitHubApiUser", it) } ?: vault.deleteObject("$KEY_CONFIG.gitHubApiUser")
-        config.gitHubApiToken?.let { vault.set("$KEY_CONFIG.gitHubApiToken", it) } ?: vault.deleteObject("$KEY_CONFIG.gitHubApiToken")
-        config.lastSignInMethod?.let { vault.set("$KEY_CONFIG.lastSignInMethod", it) } ?: vault.deleteObject("$KEY_CONFIG.lastSignInMethod")
-        config.azureSearchEndpoint?.let { vault.set("$KEY_CONFIG.azureSearchEndpoint", it) } ?: vault.deleteObject("$KEY_CONFIG.azureSearchEndpoint")
-        config.azureSearchIndex?.let { vault.set("$KEY_CONFIG.azureSearchIndex", it) } ?: vault.deleteObject("$KEY_CONFIG.azureSearchIndex")
-        config.azureTenantId?.let { vault.set("$KEY_CONFIG.azureTenantId", it) } ?: vault.deleteObject("$KEY_CONFIG.azureTenantId")
-        config.azureClientId?.let { vault.set("$KEY_CONFIG.azureClientId", it) } ?: vault.deleteObject("$KEY_CONFIG.azureClientId")
-        config.azureClientSecret?.let { vault.set("$KEY_CONFIG.azureClientSecret", it) } ?: vault.deleteObject("$KEY_CONFIG.azureClientSecret")
-        config.azureApiToken?.let { vault.set("$KEY_CONFIG.azureApiToken", it) } ?: vault.deleteObject("$KEY_CONFIG.azureApiToken")
-        config.azureApiRefreshToken?.let { vault.set("$KEY_CONFIG.azureApiRefreshToken", it) } ?: vault.deleteObject("$KEY_CONFIG.azureApiRefreshToken")
-        config.azureScope?.let { vault.set("$KEY_CONFIG.azureScope", it) } ?: vault.deleteObject("$KEY_CONFIG.azureScope")
+    protected open fun save(data: ConfigurationData) {
+        with(data) {
+            gitHubApiUser?.let { vault.set("$KEY_CONFIG.gitHubApiUser", it) } ?: vault.deleteObject("$KEY_CONFIG.gitHubApiUser")
+            gitHubApiToken?.let { vault.set("$KEY_CONFIG.gitHubApiToken", it) } ?: vault.deleteObject("$KEY_CONFIG.gitHubApiToken")
+            lastSignInMethod?.let { vault.set("$KEY_CONFIG.lastSignInMethod", it) } ?: vault.deleteObject("$KEY_CONFIG.lastSignInMethod")
+            azureSearchEndpoint?.let { vault.set("$KEY_CONFIG.azureSearchEndpoint", it) } ?: vault.deleteObject("$KEY_CONFIG.azureSearchEndpoint")
+            azureSearchIndex?.let { vault.set("$KEY_CONFIG.azureSearchIndex", it) } ?: vault.deleteObject("$KEY_CONFIG.azureSearchIndex")
+            azureTenantId?.let { vault.set("$KEY_CONFIG.azureTenantId", it) } ?: vault.deleteObject("$KEY_CONFIG.azureTenantId")
+            azureClientId?.let { vault.set("$KEY_CONFIG.azureClientId", it) } ?: vault.deleteObject("$KEY_CONFIG.azureClientId")
+            azureClientSecret?.let { vault.set("$KEY_CONFIG.azureClientSecret", it) } ?: vault.deleteObject("$KEY_CONFIG.azureClientSecret")
+            azureApiToken?.let { vault.set("$KEY_CONFIG.azureApiToken", it) } ?: vault.deleteObject("$KEY_CONFIG.azureApiToken")
+            azureApiRefreshToken?.let { vault.set("$KEY_CONFIG.azureApiRefreshToken", it) } ?: vault.deleteObject("$KEY_CONFIG.azureApiRefreshToken")
+            azureScope?.let { vault.set("$KEY_CONFIG.azureScope", it) } ?: vault.deleteObject("$KEY_CONFIG.azureScope")
+        }
     }
 
-    open fun restore(): Config {
-        return Config(
-            gitHubApiUser = vault.string("$KEY_CONFIG.gitHubApiUser"),
-            gitHubApiToken = vault.string("$KEY_CONFIG.gitHubApiToken"),
-            lastSignInMethod = vault.string("$KEY_CONFIG.lastSignInMethod"),
-            azureSearchEndpoint = vault.string("$KEY_CONFIG.azureSearchEndpoint"),
-            azureSearchIndex = vault.string("$KEY_CONFIG.azureSearchIndex"),
-            azureTenantId = vault.string("$KEY_CONFIG.azureTenantId"),
-            azureClientId = vault.string("$KEY_CONFIG.azureClientId"),
-            azureClientSecret = vault.string("$KEY_CONFIG.azureClientSecret"),
-            azureApiToken = vault.string("$KEY_CONFIG.azureApiToken"),
-            azureApiRefreshToken = vault.string("$KEY_CONFIG.azureApiRefreshToken"),
-            azureScope = vault.string("$KEY_CONFIG.azureScope")
+    protected open fun restore(defaults: ConfigurationData? = null): ConfigurationData {
+        return ConfigurationData(
+            gitHubApiUser = vault.string("$KEY_CONFIG.gitHubApiUser").takeIf { !it.isNullOrBlank() } ?: defaults?.gitHubApiUser,
+            gitHubApiToken = vault.string("$KEY_CONFIG.gitHubApiToken").takeIf { !it.isNullOrBlank() } ?: defaults?.gitHubApiToken,
+            lastSignInMethod = vault.string("$KEY_CONFIG.lastSignInMethod").takeIf { !it.isNullOrBlank() } ?: defaults?.lastSignInMethod,
+            azureSearchEndpoint = vault.string("$KEY_CONFIG.azureSearchEndpoint").takeIf { !it.isNullOrBlank() } ?: defaults?.azureSearchEndpoint,
+            azureSearchIndex = vault.string("$KEY_CONFIG.azureSearchIndex").takeIf { !it.isNullOrBlank() } ?: defaults?.azureSearchIndex,
+            azureTenantId = vault.string("$KEY_CONFIG.azureTenantId").takeIf { !it.isNullOrBlank() } ?: defaults?.azureTenantId,
+            azureClientId = vault.string("$KEY_CONFIG.azureClientId").takeIf { !it.isNullOrBlank() } ?: defaults?.azureClientId,
+            azureClientSecret = vault.string("$KEY_CONFIG.azureClientSecret").takeIf { !it.isNullOrBlank() } ?: defaults?.azureClientSecret,
+            azureApiToken = vault.string("$KEY_CONFIG.azureApiToken").takeIf { !it.isNullOrBlank() } ?: defaults?.azureApiToken,
+            azureApiRefreshToken = vault.string("$KEY_CONFIG.azureApiRefreshToken").takeIf { !it.isNullOrBlank() } ?: defaults?.azureApiRefreshToken,
+            azureScope = vault.string("$KEY_CONFIG.azureScope").takeIf { !it.isNullOrBlank() } ?: defaults?.azureScope
         )
     }
 
-    fun clear() {
+    override fun clear() {
         vault.clear()
     }
 
-    private fun <T> setOrDelete(key: String, value: T?, block: KVault.(String, T) -> Unit) {
-        value?.let {
-            vault.block(key, it)
-        } ?: vault.deleteObject(key)
+    override fun update(data: ConfigurationData) {
+        save(data)
     }
 
     companion object {
@@ -79,5 +90,5 @@ interface Logging {
 }
 
 expect fun getPlatform(): Platform
-expect fun getConfiguration(appContextHandle: Any?): Configuration
+expect fun getConfiguration(vaultProvider: VaultProvider): Configuration
 expect fun getLogging(): Logging

@@ -1,15 +1,12 @@
 package pl.krzyssko.portfoliobrowser.android.di
 
 import androidx.lifecycle.SavedStateHandle
-import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 import pl.krzyssko.portfoliobrowser.android.viewModel.ProfileViewModel
 import pl.krzyssko.portfoliobrowser.android.viewModel.ProjectViewModel
 import pl.krzyssko.portfoliobrowser.di.NAMED_AZURE
 import pl.krzyssko.portfoliobrowser.di.NAMED_FIRESTORE
-import pl.krzyssko.portfoliobrowser.platform.Configuration
-import pl.krzyssko.portfoliobrowser.platform.getConfiguration
 
 val androidAppModule = module {
     viewModel { (handle: SavedStateHandle) ->
@@ -18,5 +15,4 @@ val androidAppModule = module {
     viewModel {
         ProfileViewModel()
     }
-    single<Configuration> { getConfiguration(androidContext()) }
 }

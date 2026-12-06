@@ -7,6 +7,7 @@ plugins {
     alias(libs.plugins.androidLibrary)
     id("com.google.android.libraries.mapsplatform.secrets-gradle-plugin")
     alias(libs.plugins.kotlinx.serialization)
+    alias(libs.plugins.mokkery)
 }
 
 kotlin {
@@ -51,6 +52,9 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+            implementation(libs.coroutines.test)
+            implementation(libs.koin.test)
+            implementation(libs.orbitmvi.test)
         }
     }
 }
@@ -60,6 +64,7 @@ android {
     compileSdk = 34
     defaultConfig {
         minSdk = 24
+        buildConfigField("boolean", "EMULATOR", "Boolean.parseBoolean(\"false\")")
     }
     buildFeatures {
         buildConfig = true
@@ -71,6 +76,7 @@ android {
     buildTypes {
         create("emulator") {
             initWith(getByName("debug"))
+            buildConfigField("boolean", "EMULATOR", "Boolean.parseBoolean(\"true\")")
         }
     }
     sourceSets {

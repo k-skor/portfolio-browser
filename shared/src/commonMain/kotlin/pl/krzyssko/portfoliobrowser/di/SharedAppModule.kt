@@ -33,7 +33,10 @@ import pl.krzyssko.portfoliobrowser.business.ProjectsList
 import pl.krzyssko.portfoliobrowser.business.UserProfile
 import pl.krzyssko.portfoliobrowser.db.Firestore
 import pl.krzyssko.portfoliobrowser.db.getFirestore
+import pl.krzyssko.portfoliobrowser.platform.Configuration
+import pl.krzyssko.portfoliobrowser.platform.ConfigurationSaver
 import pl.krzyssko.portfoliobrowser.platform.Logging
+import pl.krzyssko.portfoliobrowser.platform.getConfiguration
 import pl.krzyssko.portfoliobrowser.platform.getLogging
 import pl.krzyssko.portfoliobrowser.repository.AzureSearchRepository
 import pl.krzyssko.portfoliobrowser.repository.CategoriesRepository
@@ -51,20 +54,22 @@ val NAMED_FIRESTORE = named("firestore")
 val NAMED_AZURE = named("azure")
 
 fun sharedAppModule() = module {
+    includes(platformModule())
 
-    single<Api> { GitHubApi(get(qualifier = NAMED_GITHUB), get()) }
-    single<AzureApi> { AzureSearchApi(get(qualifier = NAMED_AZURE), get()) }
+    single<Configuration> { getConfiguration(get()) } bind ConfigurationSaver::class
+
+    single { GitHubApi(get(qualifier = NAMED_GITHUB), get()) } bind Api::class
+    single { AzureSearchApi(get(qualifier = NAMED_AZURE), get()) } bind AzureApi::class
 
     factory(NAMED_GITHUB) { GitHubProjectRepository(get(), get()) } bind ProjectRepository::class
     factory(NAMED_GITHUB) { GitHubProjectRepository(get(), get()) } bind SearchRepository::class
     factory(NAMED_GITHUB) { GitHubProjectRepository(get(), get()) } bind UserRepository::class
     factory(NAMED_GITHUB) { GitHubProjectRepository(get(), get()) } bind CategoriesRepository::class
 
-    factory { GitHubProjectRepository(get(), get()) } bind UserRepository::class
-    
     factory(NAMED_FIRESTORE) { FirestoreProjectRepository(get(), get()) } bind ProjectRepository::class
     factory(NAMED_FIRESTORE) { FirestoreProjectRepository(get(), get()) } bind CategoriesRepository::class
-    factory<SearchRepository>(NAMED_AZURE) { AzureSearchRepository(get(), get(qualifier = NAMED_FIRESTORE)) }
+
+    factory(NAMED_AZURE) { AzureSearchRepository(get(), get(qualifier = NAMED_FIRESTORE)) } bind SearchRepository::class
 
     single<AzureTokenProvider> {
         val azureHttpClient = get<HttpClient> (qualifier = NAMED_AZURE)
@@ -141,12 +146,14 @@ fun sharedAppModule() = module {
             coroutineScope,
             Dispatchers.IO,
             get(),
-            get()
+            get(),
+            get(qualifier = NAMED_GITHUB),
+            get(qualifier = NAMED_GITHUB)
         )
     }
-    single<Login> { (coroutineScope: CoroutineScope) ->
+
+    single<Login> {
         Login(
-            coroutineScope,
             Dispatchers.IO,
             get(),
             get(),

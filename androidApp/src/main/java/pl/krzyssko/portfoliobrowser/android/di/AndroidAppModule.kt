@@ -10,7 +10,11 @@ import pl.krzyssko.portfoliobrowser.di.NAMED_FIRESTORE
 
 val androidAppModule = module {
     viewModel { (handle: SavedStateHandle) ->
-        ProjectViewModel(handle, get(qualifier = NAMED_FIRESTORE), get(qualifier = NAMED_AZURE), get())
+        ProjectViewModel(
+            handle,
+            get(qualifier = NAMED_FIRESTORE),
+//            get(qualifier = NAMED_AZURE),
+            get())
     }
     viewModel {
         ProfileViewModel()

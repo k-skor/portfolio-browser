@@ -127,7 +127,7 @@ fun sharedAppModule() = module {
     factory<ProjectsList> { (coroutineScope: CoroutineScope) ->
         ProjectsList(
             coroutineScope,
-            get()
+//            get()
         )
     }
     factory<ProjectDetails> { (coroutineScope: CoroutineScope, selected: Flow<ProjectsQueryState.DetailsSelected?>) ->

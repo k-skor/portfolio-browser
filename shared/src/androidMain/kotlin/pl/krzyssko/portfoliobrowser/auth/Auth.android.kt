@@ -119,6 +119,19 @@ class AndroidAuth(configuration: Configuration): BaseAuth(configuration) {
         }
     }
 
+    override suspend fun sendEmailVerificationFlow() {
+        auth.currentUser?.sendEmailVerification()
+            ?.addOnCompleteListener { verifyTask ->
+                // CHECK: Should I add some error handling here?
+                if (verifyTask.isSuccessful) {
+                    // TODO: Toast - Verification email sent
+                }
+                else {
+                    // TODO: throw error
+                }
+            }
+    }
+
     override suspend fun signInAnonymous() = auth.signInAnonymously().await().toUser()
 
     override suspend fun signInWithGitHub(uiHandler: Any?, token: String?, refresh: Boolean): User.Authenticated? {
@@ -235,7 +248,11 @@ fun FirebaseUser.toProviderData(): List<Provider> =
         )
     }
 
-fun FirebaseUser.toBase(): UserInfo = UserInfo(this.uid, this.isAnonymous)
+fun FirebaseUser.toBase(): UserInfo = UserInfo(
+    this.uid,
+    this.isAnonymous,
+    this.isEmailVerified
+)
 
 fun AuthResult.toUser(): User.Authenticated? {
     // User is signed in.

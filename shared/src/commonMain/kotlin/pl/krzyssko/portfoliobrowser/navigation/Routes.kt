@@ -11,6 +11,8 @@ enum class ViewType {
 
 sealed class Route {
     @Serializable
+    data object EmailVerification: Route()
+    @Serializable
     data object Welcome: Route()
     @Serializable
     data object LoginRoot: Route()

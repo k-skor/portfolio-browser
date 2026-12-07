@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Portfolio Browser</string>
+    <string name="empty_email_error">Email cannot be empty</string>
+    <string name="invalid_email_error">Invalid email format</string>
+    <string name="empty_password_error">Password cannot be empty</string>
+    <string name="invalid_password_error">Password must be at least 8 characters long and include a digit, an uppercase letter, a lowercase letter, and a special character</string>
+    <string name="passwords_do_not_match_error">Passwords do not match</string>
 </resources>

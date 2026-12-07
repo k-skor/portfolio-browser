@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.orbitmvi.orbit.annotation.OrbitExperimental
 import pl.krzyssko.portfoliobrowser.auth.Auth
+import pl.krzyssko.portfoliobrowser.auth.BaseAuth
 import pl.krzyssko.portfoliobrowser.data.Profile.Companion.DefaultProfile
 import pl.krzyssko.portfoliobrowser.data.Project
 import pl.krzyssko.portfoliobrowser.data.Source
@@ -66,7 +67,7 @@ class GitHubSource(private val repository: ProjectRepository, categoriesReposito
 class Onboarding(
     coroutineScope: CoroutineScope,
     private val dispatcherIO: CoroutineDispatcher,
-    private val auth: Auth,
+    private val auth: BaseAuth,
     private val firestore: Firestore,
     private val repository: ProjectRepository,
     private val categoriesRepository: CategoriesRepository
@@ -126,6 +127,10 @@ class Onboarding(
                 postSideEffect(UserSideEffects.Error(state.reason))
                 cancel()
             }
+
+            is OnboardingState.AwaitingEmailVerification -> {
+                postSideEffect(UserSideEffects.NavigateTo(Route.EmailVerification))
+            }
             else -> {}
         }
     }
@@ -140,12 +145,24 @@ class Onboarding(
             reduce {
                 OnboardingState.FirstTimeSignUp
             }
-            postSideEffect(UserSideEffects.NavigateTo(Route.Onboarding))
+//            postSideEffect(UserSideEffects.NavigateTo(Route.Onboarding))
         } else {
-            reduce {
-                OnboardingState.ProfileExists
-            }
+            auth.userFlow()
+                .map { it?.isEmailVerified }
+                .collectLatest { isVerified ->
+                    when (isVerified) {
+                        true -> reduce {
+                            OnboardingState.ProfileExists
+                        }
+                        false -> reduce {
+                            OnboardingState.AwaitingEmailVerification
+                        }
+                        // TODO: Handle null
+                        else -> {}
+                    }
+                }
         }
+        postSideEffect(UserSideEffects.NavigateTo(Route.Onboarding))
     }
 
     fun create() = intent {
@@ -167,6 +184,8 @@ class Onboarding(
             }
             when {
                 result.isSuccess -> {
+                    auth.sendEmailVerificationFlow()
+
                     reduce {
                         OnboardingState.FirstTimeSignUpCompleted(userName = profile.alias ?: "${profile.firstName} ${profile.lastName}")
                     }

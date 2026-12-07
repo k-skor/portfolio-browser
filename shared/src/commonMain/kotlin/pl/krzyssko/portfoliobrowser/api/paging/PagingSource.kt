@@ -19,7 +19,7 @@ import pl.krzyssko.portfoliobrowser.repository.SearchRepository
 @Suppress("CAST_NEVER_SUCCEEDS")
 class MyPagingSource<T : Any>(
     private val repository: ProjectRepository,
-    private val searchRepository: SearchRepository,
+//    private val searchRepository: SearchRepository,
     private val query: String,
     private val categories: List<String>,
     private val featured: Boolean
@@ -40,7 +40,7 @@ class MyPagingSource<T : Any>(
         return try {
             val response = withContext(Dispatchers.IO) {
                 when {
-                    query.isNotBlank() -> searchRepository.nextSearchPage(query, pageKey)
+//                    query.isNotBlank() -> searchRepository.nextSearchPage(query, pageKey)
                     featured -> repository.nextFavoritePage(pageKey)
                     categories.isNotEmpty() -> repository.nextPage(pageKey, categories.firstOrNull())
                     else -> repository.nextPage(pageKey)
@@ -50,7 +50,7 @@ class MyPagingSource<T : Any>(
             logging.debug("Load page projects size=${response.getOrNull()?.size}")
 
             val nextKey = if (query.isNotBlank()) {
-                searchRepository.searchPagingState.paging.nextPageKey
+//                searchRepository.searchPagingState.paging.nextPageKey
             } else {
                 repository.pagingState.paging.nextPageKey
             }

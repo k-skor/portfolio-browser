@@ -34,7 +34,7 @@ import pl.krzyssko.portfoliobrowser.store.StackColorMap
 class ProjectViewModel(
     private val savedStateHandle: SavedStateHandle,
     private val repository: ProjectRepository,
-    private val searchRepository: SearchRepository,
+//    private val searchRepository: SearchRepository,
     private val logging: Logging
 ) : ViewModel(), KoinComponent {
 
@@ -73,7 +73,7 @@ class ProjectViewModel(
                 pagingSourceFactory = {
                     MyPagingSource<Project>(
                         repository = repository,
-                        searchRepository = searchRepository,
+//                        searchRepository = searchRepository,
                         query = params.options.query,
                         categories = params.options.categories,
                         featured = params.options.featured

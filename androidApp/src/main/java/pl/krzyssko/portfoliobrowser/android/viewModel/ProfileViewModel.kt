@@ -17,6 +17,7 @@ import pl.krzyssko.portfoliobrowser.business.toUser
 import pl.krzyssko.portfoliobrowser.data.Profile
 import pl.krzyssko.portfoliobrowser.data.Source
 import pl.krzyssko.portfoliobrowser.data.User
+import kotlin.text.compareTo
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileViewModel : ViewModel(), KoinComponent {
@@ -84,6 +85,16 @@ class ProfileViewModel : ViewModel(), KoinComponent {
 
     fun cancelImport() {
         onboarding.cancel()
+    }
+
+    fun validatePassword(password: String): Boolean {
+        val hasMinLength = password.length >= 8
+        val hasDigit = password.any { it.isDigit() }
+        val hasUpperCaseCharacter = password.any { it.isUpperCase() }
+        val hasLowerCaseCharacter = password.any { it.isLowerCase() }
+        val hasSpecialCharacter = password.any { !it.isLetterOrDigit() }
+
+        return hasMinLength && hasDigit && hasUpperCaseCharacter && hasLowerCaseCharacter && hasSpecialCharacter
     }
 
     companion object {

@@ -41,6 +41,7 @@ sealed class ProfileState {
 }
 
 sealed class OnboardingState {
+    data object AwaitingEmailVerification: OnboardingState()
     data object Initialized : OnboardingState()
     data object FirstTimeSignUp : OnboardingState()
     data object ProfileExists: OnboardingState()

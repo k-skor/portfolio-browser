@@ -2,4 +2,6 @@
 <resources>
     <string name="account_exists_message">A user with this GitHub account already exists. Would you like to log in using this GitHub account? This would delete your current data.</string>
     <string name="accounts_merge">Accounts Merge</string>
+    <string name="verification_needed">Verification needed</string>
+    <string name="verify_email_message">Your email address has not yet been verified. Please go to your mailbox and verify your email address.</string>
 </resources>

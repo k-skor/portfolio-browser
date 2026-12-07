@@ -86,7 +86,11 @@ data class Provider(
     val photoUrl: String?
 )
 
-data class UserInfo(val uid: String, val isAnonymous: Boolean)
+data class UserInfo(
+    val uid: String,
+    val isAnonymous: Boolean,
+    val isEmailVerified: Boolean
+)
 
 sealed class User {
     data object Guest : User()

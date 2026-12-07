@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -28,14 +29,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import pl.krzyssko.portfoliobrowser.android.R
 import pl.krzyssko.portfoliobrowser.android.ui.compose.widget.AppTitle
+import pl.krzyssko.portfoliobrowser.android.ui.icons.VisibilityOffIcon
 import pl.krzyssko.portfoliobrowser.android.ui.theme.AppTheme
+import pl.krzyssko.portfoliobrowser.auth.EmailValidator
 import pl.krzyssko.portfoliobrowser.data.Source
 import pl.krzyssko.portfoliobrowser.navigation.ViewType
+import pl.krzyssko.portfoliobrowser.shared.src.main.ui.icons.VisibilityIcon
 
 interface LoginActions {
     fun onGitHubSignIn()
@@ -44,6 +51,7 @@ interface LoginActions {
     fun onEmailCreate(login: String, password: String)
     fun onEmailSignIn(login: String, password: String)
     fun onDeleteAccount()
+    fun onValidatePassword(password: String): Boolean
 }
 
 interface ImportActions {
@@ -52,6 +60,7 @@ interface ImportActions {
 }
 
 enum class Error {
+    Empty,
     RequirementsNotMet,
     Confirmation
 }
@@ -232,42 +241,58 @@ fun EmailForm(modifier: Modifier = Modifier, isRegisterFlow: Boolean, actions: L
                 loginState = login,
                 passwordState = password,
                 confirmState = confirm,
+                loginValidationError = loginError,
                 passwordValidationError = passwordError,
                 confirmationValidationError = confirmationError
             )
         } else {
-            EmailSignIn(modifier, loginState = login, passwordState = password, passwordError)
+            EmailSignIn(
+                modifier,
+                loginState = login,
+                passwordState = password,
+                loginValidationError = loginError,
+                passwordValidationError = passwordError
+            )
         }
         Column(Modifier.fillMaxWidth(0.5f), horizontalAlignment = Alignment.CenterHorizontally) {
             Button(onClick = {
-                val rawLogin by login
-                val loginValue = rawLogin?.trim()?.lowercase()
+                val loginValue = login.value?.trim()?.lowercase()
+                val passwordValue = password.value
                 loginError.value = null
                 passwordError.value = null
                 confirmationError.value = null
-                if (loginValue == null || !Regex("^((?!\\.)[\\w-_.]*[^.])(@\\w+)(\\.\\w+(\\.\\w+)?[^.\\W])$").matches(
-                        loginValue as CharSequence
-                    )
-                ) {
-                    loginError.value = Error.RequirementsNotMet
-                }
-                val passwordValue by password
-                if (passwordValue.isNullOrEmpty() || passwordValue?.length?.compareTo(32)!! > 0) {
-                    passwordError.value = Error.RequirementsNotMet
-                }
-                if (passwordError.value != null || loginError.value != null) {
-                    return@Button
-                }
                 if (isRegisterFlow) {
-                    val confirmValue by confirm
+                    if (loginValue.isNullOrEmpty()) {
+                        loginError.value = Error.Empty
+                    } else if (!EmailValidator.matches(loginValue)) {
+                        loginError.value = Error.RequirementsNotMet
+                    }
+                    if (passwordValue.isNullOrEmpty()) {
+                        passwordError.value = Error.Empty
+                    } else if (!actions.onValidatePassword(passwordValue)) {
+                        passwordError.value = Error.RequirementsNotMet
+                    }
+                    if (passwordError.value != null || loginError.value != null || loginValue == null || passwordValue == null) {
+                        return@Button
+                    }
+                    val confirmValue = confirm.value
                     if (passwordValue != confirmValue) {
                         passwordError.value = Error.Confirmation
                         confirmationError.value = Error.Confirmation
                         return@Button
                     }
-                    actions.onEmailCreate(loginValue!!, passwordValue!!)
+                    actions.onEmailCreate(loginValue, passwordValue)
                 } else {
-                    actions.onEmailSignIn(loginValue!!, passwordValue!!)
+                    if (loginValue.isNullOrEmpty()) {
+                        loginError.value = Error.Empty
+                    }
+                    if (passwordValue.isNullOrEmpty()) {
+                        passwordError.value = Error.Empty
+                    }
+                    if (loginError.value != null || passwordError.value != null || loginValue == null || passwordValue == null) {
+                        return@Button
+                    }
+                    actions.onEmailSignIn(loginValue, passwordValue)
                 }
             }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (isRegisterFlow) "Create account" else "Sign in")
@@ -277,66 +302,159 @@ fun EmailForm(modifier: Modifier = Modifier, isRegisterFlow: Boolean, actions: L
 }
 
 @Composable
+private fun EmailTextField(
+    value: String,
+    error: Error?,
+    onValueChange: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = {
+            Text("Login")
+        },
+        isError = error != null,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+        supportingText = if (error != null) {
+            {
+                val messageRes = when (error) {
+                    Error.Empty -> R.string.empty_email_error
+                    Error.RequirementsNotMet,
+                    Error.Confirmation -> R.string.invalid_email_error
+                }
+                Text(
+                    text = stringResource(messageRes),
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        } else {
+            null
+        }
+    )
+}
+
+@Composable
+private fun PasswordTextField(
+    value: String,
+    label: String,
+    error: Error?,
+    isPasswordVisible: Boolean,
+    onTogglePasswordVisibility: () -> Unit,
+    onValueChange: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = {
+            Text(label)
+        },
+        isError = error != null,
+        visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        trailingIcon = {
+            IconButton(onClick = onTogglePasswordVisibility) {
+                Icon(
+                    imageVector = if (isPasswordVisible) VisibilityOffIcon else VisibilityIcon,
+                    contentDescription = if (isPasswordVisible) "Hide password" else "Show password"
+                )
+            }
+        },
+        supportingText = if (error != null) {
+            {
+                val messageRes = when (error) {
+                    Error.Empty -> R.string.empty_password_error
+                    Error.RequirementsNotMet -> R.string.invalid_password_error
+                    Error.Confirmation -> R.string.passwords_do_not_match_error
+                }
+                Text(
+                    text = stringResource(messageRes),
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        } else {
+            null
+        }
+    )
+}
+
+@Composable
 fun EmailCreate(
     modifier: Modifier = Modifier,
     loginState: MutableState<String?>,
     passwordState: MutableState<String?>,
     confirmState: MutableState<String?>,
+    loginValidationError: MutableState<Error?>,
     passwordValidationError: MutableState<Error?>,
     confirmationValidationError: MutableState<Error?>
 ) {
     var login by loginState
     var password by passwordState
     var confirm by confirmState
+    var isPasswordVisible by remember { mutableStateOf(false) }
+    val loginError by loginValidationError
     val passwordError by passwordValidationError
     val confirmationError by confirmationValidationError
     Column(modifier.verticalScroll(rememberScrollState())) {
-        OutlinedTextField(value = login.orEmpty(), onValueChange = {
-            login = it
-        }, label = {
-            Text("Login")
-        })
-        OutlinedTextField(value = password.orEmpty(), onValueChange = {
-            password = it
-        }, label = {
-            Text("Password")
-        },
-            isError = passwordError != null,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+        EmailTextField(
+            value = login.orEmpty(),
+            error = loginError,
+            onValueChange = {
+                login = it
+            }
         )
-        OutlinedTextField(value = confirm.orEmpty(), onValueChange = {
-            confirm = it
-        }, label = {
-            Text("Confirm password")
-        },
-            isError = confirmationError != null,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+        PasswordTextField(
+            value = password.orEmpty(),
+            label = "Password",
+            error = passwordError,
+            isPasswordVisible = isPasswordVisible,
+            onTogglePasswordVisibility = { isPasswordVisible = !isPasswordVisible },
+            onValueChange = {
+                password = it
+            }
+        )
+        PasswordTextField(
+            value = confirm.orEmpty(),
+            label = "Confirm password",
+            error = confirmationError,
+            isPasswordVisible = isPasswordVisible,
+            onTogglePasswordVisibility = { isPasswordVisible = !isPasswordVisible },
+            onValueChange = {
+                confirm = it
+            }
         )
     }
 }
 
 @Composable
-fun EmailSignIn(modifier: Modifier = Modifier, loginState: MutableState<String?>, passwordState: MutableState<String?>, passwordValidationError: MutableState<Error?>
+fun EmailSignIn(
+    modifier: Modifier = Modifier,
+    loginState: MutableState<String?>,
+    passwordState: MutableState<String?>,
+    loginValidationError: MutableState<Error?>,
+    passwordValidationError: MutableState<Error?>
 ) {
     var login by loginState
     var password by passwordState
+    var isPasswordVisible by remember { mutableStateOf(false) }
+    val loginError by loginValidationError
     val passwordError by passwordValidationError
     Column(modifier) {
-        OutlinedTextField(value = login.orEmpty(), onValueChange = {
-            login = it
-        }, label = {
-            Text("Login")
-        })
-        OutlinedTextField(value = password.orEmpty(), onValueChange = {
-            password = it
-        }, label = {
-            Text("Password")
-        },
-            isError = passwordError != null,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+        EmailTextField(
+            value = login.orEmpty(),
+            error = loginError,
+            onValueChange = {
+                login = it
+            }
+        )
+        PasswordTextField(
+            value = password.orEmpty(),
+            label = "Password",
+            error = passwordError,
+            isPasswordVisible = isPasswordVisible,
+            onTogglePasswordVisibility = { isPasswordVisible = !isPasswordVisible },
+            onValueChange = {
+                password = it
+            }
         )
     }
 }
@@ -366,6 +484,10 @@ fun LoginPreview() {
             }
 
             override fun onDeleteAccount() {
+                TODO("Not yet implemented")
+            }
+
+            override fun onValidatePassword(password: String): Boolean {
                 TODO("Not yet implemented")
             }
         }, object: WelcomeActions {

@@ -90,7 +90,8 @@ abstract class BaseAuth(protected val config: Configuration) : Auth {
         } as? User.Authenticated
     }
 
-    protected abstract fun userFlow(): Flow<UserInfo?>
+    abstract fun userFlow(): Flow<UserInfo?>
+    abstract suspend fun sendEmailVerificationFlow()
     protected abstract suspend fun signInAnonymous(): User?
     protected abstract suspend fun signInWithGitHub(uiHandler: Any?, token: String?, refresh: Boolean = false): User?
     protected abstract suspend fun signInLinkWithGitHub(uiHandler: Any?): User?

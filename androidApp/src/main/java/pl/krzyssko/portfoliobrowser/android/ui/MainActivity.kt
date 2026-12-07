@@ -52,6 +52,7 @@ import org.orbitmvi.orbit.compose.collectSideEffect
 import pl.krzyssko.portfoliobrowser.R
 import pl.krzyssko.portfoliobrowser.android.ui.MainActivity.Companion.TAG
 import pl.krzyssko.portfoliobrowser.android.ui.compose.dialog.AccountsMergeDialog
+import pl.krzyssko.portfoliobrowser.android.ui.compose.dialog.EmailVerificationDialog
 import pl.krzyssko.portfoliobrowser.android.ui.compose.dialog.ErrorDialog
 import pl.krzyssko.portfoliobrowser.android.ui.compose.dialog.ImportDialog
 import pl.krzyssko.portfoliobrowser.android.ui.compose.dialog.PrepareProfile
@@ -328,6 +329,10 @@ fun AppContent(
                         override fun onDeleteAccount() {
                             profileViewModel.deleteAccount()
                         }
+
+                        override fun onValidatePassword(password: String): Boolean {
+                            return profileViewModel.validatePassword(password)
+                        }
                     }, object : WelcomeActions {
                         override fun onLogin() {
                             navController.navigate(Route.Login(ViewType.Login))
@@ -398,7 +403,19 @@ fun AppContent(
                     }
                 }
             }
-            navigation<Route.Onboarding>(startDestination = Route.PrepareProfile) {
+            navigation<Route.Onboarding>(startDestination = Route.EmailVerification) {
+                dialog<Route.EmailVerification> {
+                    val onboarding by profileViewModel.onboarding.collectAsState()
+                    EmailVerificationDialog(
+                        title = stringResource(R.string.verification_needed),
+                        state = onboarding,
+                        onDismiss = { navController.popBackStack() },
+                        onRetry = {
+                            navController.popBackStack()
+//                            profileViewModel.authenticateUser(context, login, password)
+                        }
+                    )
+                }
                 dialog<Route.ProviderImport> {
                     ProviderImportDialog(
                         title = "Import Projects",

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
@@ -75,7 +76,15 @@ fun Divider() {
 
 @Composable
 fun LoginContent(modifier: Modifier = Modifier, viewType: ViewType, isSignedIn: Boolean, actions: LoginActions, welcomeActions: WelcomeActions, importActions: ImportActions) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
+    val scrollState = rememberScrollState()
+
+    Column(
+        modifier = modifier
+            .imePadding()
+            .verticalScroll(scrollState),
+        verticalArrangement = Arrangement.SpaceBetween,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             AppTitle()
             if (isSignedIn && viewType != ViewType.SourceSelection) {
@@ -198,7 +207,16 @@ fun LoginScreen(
     Column(modifier
         .fillMaxSize()
         .background(MaterialTheme.colorScheme.surface)) {
-        LoginContent(modifier.padding(horizontal = 8.dp), viewType, isSignedIn, actions, welcomeActions, importActions)
+        LoginContent(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
+            viewType,
+            isSignedIn,
+            actions,
+            welcomeActions,
+            importActions
+        )
     }
 }
 
@@ -214,7 +232,11 @@ fun RegisterFlowScreen(modifier: Modifier = Modifier, actions: LoginActions) {
 
 @Composable
 fun EmailForm(modifier: Modifier = Modifier, isRegisterFlow: Boolean, actions: LoginActions) {
-    Column(modifier.wrapContentHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier.wrapContentHeight(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         ////var createOrSignIn by remember { mutableStateOf(true) }
         ////Text("Login with:", style = MaterialTheme.typography.labelMedium)
         //Button(onClick = {
@@ -237,7 +259,7 @@ fun EmailForm(modifier: Modifier = Modifier, isRegisterFlow: Boolean, actions: L
         val confirmationError = remember { mutableStateOf<Error?>(null) }
         if (isRegisterFlow) {
             EmailCreate(
-                modifier,
+                Modifier,
                 loginState = login,
                 passwordState = password,
                 confirmState = confirm,
@@ -247,7 +269,7 @@ fun EmailForm(modifier: Modifier = Modifier, isRegisterFlow: Boolean, actions: L
             )
         } else {
             EmailSignIn(
-                modifier,
+                Modifier,
                 loginState = login,
                 passwordState = password,
                 loginValidationError = loginError,
@@ -394,7 +416,7 @@ fun EmailCreate(
     val loginError by loginValidationError
     val passwordError by passwordValidationError
     val confirmationError by confirmationValidationError
-    Column(modifier.verticalScroll(rememberScrollState())) {
+    Column(modifier) {
         EmailTextField(
             value = login.orEmpty(),
             error = loginError,

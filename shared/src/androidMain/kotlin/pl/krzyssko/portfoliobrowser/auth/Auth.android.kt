@@ -16,21 +16,40 @@ import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.auth.ktx.auth
 import com.google.firebase.ktx.Firebase
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+<<<<<<< HEAD
 import pl.krzyssko.portfoliobrowser.BuildConfig
+=======
+import kotlinx.coroutines.withContext
+>>>>>>> 9fd30fa (feature/email-login: added email verification)
 import pl.krzyssko.portfoliobrowser.data.Account
 import pl.krzyssko.portfoliobrowser.data.Provider
 import pl.krzyssko.portfoliobrowser.data.User
 import pl.krzyssko.portfoliobrowser.data.UserInfo
 import pl.krzyssko.portfoliobrowser.platform.Configuration
 import pl.krzyssko.portfoliobrowser.platform.getLogging
+<<<<<<< HEAD
+=======
+import pl.krzyssko.portfoliobrowser.platform.isEmulator
+import kotlin.coroutines.cancellation.CancellationException
+>>>>>>> 9fd30fa (feature/email-login: added email verification)
 
 actual val FirebaseProviderId: String = FirebaseAuthProvider.PROVIDER_ID
 actual val GitHubProviderId: String = GithubAuthProvider.PROVIDER_ID
@@ -68,23 +87,83 @@ class AndroidAuth(configuration: Configuration): BaseAuth(configuration) {
             it.providerId == EmailAuthProvider.PROVIDER_ID
         } ?: false
 
-    override val userState: StateFlow<UserInfo?> = userFlow().stateIn(
-        CoroutineScope(Job()),
-        SharingStarted.WhileSubscribed(),
-        null
+    override val userState: StateFlow<UserInfo?> by lazy {
+        userFlow().stateIn(
+            CoroutineScope(Job()),
+            SharingStarted.WhileSubscribed(),
+            null
+        )
+    }
+
+    private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val monitorScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var verificationJob: Job? = null
+    private val refreshedUserFlow = MutableSharedFlow<UserInfo?>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
 
-    override fun userFlow(): Flow<UserInfo?> = callbackFlow {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            trySend(auth.currentUser?.toBase())
-        }
+    override fun startEmailVerificationMonitor(
+        intervalMs: Long
+    ) {
+        verificationJob?.cancel()
 
-        auth.addAuthStateListener(listener)
-
-        awaitClose {
-            auth.removeAuthStateListener(listener)
+        verificationJob = monitorScope.launch {
+            withContext(Dispatchers.IO) {
+                pollUntilVerified(intervalMs)
+            }
         }
     }
+
+    private suspend fun pollUntilVerified(intervalMs: Long) {
+        while (currentCoroutineContext().isActive) {
+            val user = auth.currentUser ?: return
+
+            if (user.isEmailVerified) {
+                val userInfo = user.toBase()
+                refreshedUserFlow.emit(userInfo)
+                return
+            }
+
+            try {
+                user.reload().await()
+
+                val refreshedUser = auth.currentUser ?: return
+                if (refreshedUser.isEmailVerified) {
+                    val userInfo = refreshedUser.toBase()
+                    refreshedUserFlow.emit(userInfo)
+                    return
+                }
+            } catch (e: CancellationException) {
+                // Always rethrow CancellationException so coroutine cancellation works properly
+                throw e
+            } catch (_: Exception) {
+                // Ignore transient network errors and retry after delay
+            }
+
+            delay(intervalMs)
+        }
+    }
+
+    override fun stopEmailVerificationMonitor() {
+        verificationJob?.cancel()
+        verificationJob = null
+    }
+
+    override fun userFlow(): Flow<UserInfo?> = merge(
+        callbackFlow {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                trySend(auth.currentUser?.toBase())
+            }
+
+            auth.addAuthStateListener(listener)
+
+            awaitClose {
+                auth.removeAuthStateListener(listener)
+            }
+        },
+        refreshedUserFlow
+    ).distinctUntilChanged()
 
     override suspend fun startSignInFlow(
         uiHandler: Any?,
@@ -119,17 +198,35 @@ class AndroidAuth(configuration: Configuration): BaseAuth(configuration) {
         }
     }
 
-    override suspend fun sendEmailVerificationFlow() {
-        auth.currentUser?.sendEmailVerification()
-            ?.addOnCompleteListener { verifyTask ->
-                // CHECK: Should I add some error handling here?
-                if (verifyTask.isSuccessful) {
-                    // TODO: Toast - Verification email sent
-                }
-                else {
-                    // TODO: throw error
+    override suspend fun sendEmailVerificationFlow(onSuccess: suspend () -> Unit, onError: suspend () -> Unit) {
+        val user = auth.currentUser
+        if (user == null) {
+            onError()
+            return
+        }
+
+        user.sendEmailVerification()
+            .addOnSuccessListener {
+                // Email was successfully sent by Firebase
+                coroutineScope.launch {
+                    onSuccess()
                 }
             }
+            .addOnFailureListener { exception ->
+                // Sending failed (e.g., too many requests, network error)
+                coroutineScope.launch {
+                    onError()
+                }
+            }
+
+//        try {
+//            user.sendEmailVerification().await()
+//            onSuccess()
+//        } catch (e: CancellationException) {
+//            throw e
+//        } catch (_: Exception) {
+//            onError()
+//        }
     }
 
     override suspend fun signInAnonymous() = auth.signInAnonymously().await().toUser()
@@ -208,6 +305,7 @@ class AndroidAuth(configuration: Configuration): BaseAuth(configuration) {
         auth.signInWithEmailAndPassword(login, password).await().toUser()
 
     override fun signOut() {
+        stopEmailVerificationMonitor()
         auth.signOut()
     }
 
@@ -222,6 +320,7 @@ class AndroidAuth(configuration: Configuration): BaseAuth(configuration) {
     }
 
     override suspend fun delete() {
+        stopEmailVerificationMonitor()
         if (isUserSignedIn) {
             auth.currentUser?.delete()?.await()
         }

@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -39,6 +41,7 @@ import pl.krzyssko.portfoliobrowser.store.OnboardingState
 import pl.krzyssko.portfoliobrowser.store.OrbitStore
 import pl.krzyssko.portfoliobrowser.store.UserSideEffects
 import pl.krzyssko.portfoliobrowser.store.onCreate
+import pl.krzyssko.portfoliobrowser.store.UserSideEffects.BottomSheet
 
 interface ImportSource {
     suspend fun totalItems(): Int
@@ -95,6 +98,15 @@ class Onboarding(
                                     if (it != null) {
                                         check(it)
                                     } else {
+                                        auth.stopEmailVerificationMonitor()
+                                        if (state is OnboardingState.AwaitingEmailVerification) {
+                                            postSideEffect(
+                                                UserSideEffects.NavigateTo(
+                                                    Route.EmailVerification
+                                                )
+                                            )
+                                        }
+                                    }
                                         reduce {
                                             OnboardingState.Initialized
                                         }
@@ -105,7 +117,6 @@ class Onboarding(
                             stateFlow.collect(::handleInternalState)
                         }
                     }
-                }
             }
         }
     }
@@ -137,64 +148,111 @@ class Onboarding(
 
     @OptIn(OrbitExperimental::class)
     suspend fun check(userId: String) = subIntent {
-        //checkJob?.cancel()
-        //checkJob = coroutineScope {
-        //}
         val hasUser = profileExists(userId).await()
+        var createdUserName: String? = null
         if (!hasUser) {
             reduce {
                 OnboardingState.FirstTimeSignUp
             }
-//            postSideEffect(UserSideEffects.NavigateTo(Route.Onboarding))
-        } else {
-            auth.userFlow()
-                .map { it?.isEmailVerified }
-                .collectLatest { isVerified ->
-                    when (isVerified) {
-                        true -> reduce {
-                            OnboardingState.ProfileExists
+            createProfileSub(userId) { userName ->
+                createdUserName = userName
+            }
+            if (createdUserName == null) {
+                return@subIntent
+            }
+        }
+
+        val isNewUser = !hasUser
+        auth.userFlow()
+            .map { it?.isEmailVerified }
+            .distinctUntilChanged()
+            .collectLatest { isVerified ->
+                when (isVerified) {
+                    true -> completeVerificationAndStart(isNewUser, createdUserName)
+                    false -> {
+                        val canVerifyEmail = auth.hasEmailProvider || !auth.userAccount?.email.isNullOrBlank()
+                        if (canVerifyEmail) {
+                            reduce {
+                                OnboardingState.AwaitingEmailVerification
+                            }
+                            auth.startEmailVerificationMonitor()
+                            postSideEffect(UserSideEffects.NavigateTo(Route.EmailVerification))
+                        } else {
+                            completeVerificationAndStart(isNewUser, createdUserName)
                         }
-                        false -> reduce {
-                            OnboardingState.AwaitingEmailVerification
-                        }
-                        // TODO: Handle null
-                        else -> {}
+                    }
+                    null -> {
+                        auth.stopEmailVerificationMonitor()
                     }
                 }
+            }
+    }
+
+    @OptIn(OrbitExperimental::class)
+    private suspend fun completeVerificationAndStart(isNewUser: Boolean, createdUserName: String?) = subIntent {
+        val wasAwaiting = state is OnboardingState.AwaitingEmailVerification
+        auth.stopEmailVerificationMonitor()
+        if (wasAwaiting) {
+            postSideEffect(
+                UserSideEffects.NavigateTo(
+                    Route.EmailVerification
+                )
+            )
         }
-        postSideEffect(UserSideEffects.NavigateTo(Route.Onboarding))
+        if (state !is OnboardingState.OnboardingCompleted) {
+            reduce {
+                if (isNewUser && createdUserName != null) {
+                    OnboardingState.FirstTimeSignUpCompleted(userName = createdUserName)
+                } else {
+                    OnboardingState.ProfileExists
+                }
+            }
+            startSub()
+        }
     }
 
     fun create() = intent {
         val userId = auth.userAccount?.id.orEmpty()
-        val alias = auth.providerData?.firstNotNullOfOrNull { it.name }
-        val avatarUrl = auth.providerData?.firstNotNullOfOrNull { it.photoUrl }
         val hasUser = auth.userAccount?.id?.let {
             profileExists(it).await()
         } ?: false
         if (!hasUser) {
-            val profile = DefaultProfile.copy(
-                alias = alias,
-                avatarUrl = avatarUrl
-            )
-            val result = runCatching {
-                withContext(dispatcherIO) {
-                    firestore.createProfile(userId, profile.toDto())
+            createProfileSub(userId) { userName ->
+                reduce {
+                    OnboardingState.FirstTimeSignUpCompleted(userName = userName)
                 }
             }
-            when {
-                result.isSuccess -> {
-                    auth.sendEmailVerificationFlow()
+        }
+    }
 
-                    reduce {
-                        OnboardingState.FirstTimeSignUpCompleted(userName = profile.alias ?: "${profile.firstName} ${profile.lastName}")
-                    }
-                }
-                else -> {
-                    reduce {
-                        OnboardingState.Error(result.exceptionOrNull())
-                    }
-                }
+    @OptIn(OrbitExperimental::class)
+    private suspend fun createProfileSub(
+        userId: String,
+        onSuccess: suspend (String) -> Unit
+    ) = subIntent {
+        val alias = auth.providerData?.firstNotNullOfOrNull { it.name }
+        val avatarUrl = auth.providerData?.firstNotNullOfOrNull { it.photoUrl }
+        val profile = DefaultProfile.copy(
+            alias = alias,
+            avatarUrl = avatarUrl
+        )
+        val result = runCatching {
+            withContext(dispatcherIO) {
+                firestore.createProfile(userId, profile.toDto())
+            }
+        }
+        if (result.isSuccess) {
+            if (auth.userInfo?.isEmailVerified == false && !auth.userAccount?.email.isNullOrBlank()) {
+                auth.sendEmailVerificationFlow(
+                    // TODO: How to get string values from resource?
+                    onSuccess = { postSideEffect(BottomSheet("The verification link has been sent to your email address")) },
+                    onError = { postSideEffect(BottomSheet("Failed to send the verification link")) }
+                )
+            }
+            onSuccess(profile.alias ?: "${profile.firstName} ${profile.lastName}")
+        } else {
+            reduce {
+                OnboardingState.Error(result.exceptionOrNull())
             }
         }
     }
@@ -208,8 +266,13 @@ class Onboarding(
     }
 
     fun start() = intent {
+        startSub()
+    }
+
+    @OptIn(OrbitExperimental::class)
+    private suspend fun startSub() = subIntent {
         if (!auth.isUserSignedIn) {
-            return@intent
+            return@subIntent
         }
         val hasTimestamp = withContext(dispatcherIO) {
             firestore.getLastSyncTimestampForSource(auth.userAccount!!.id, Source.GitHub) != null
@@ -306,8 +369,12 @@ class Onboarding(
                             importJob = null
                             saveJob?.join()
                             saveJob = null
+
+                            reduce {
+                            OnboardingState.ImportStarted
                         }
-                        .collect()
+                    }
+                    .collect()
                 }
             }
         }

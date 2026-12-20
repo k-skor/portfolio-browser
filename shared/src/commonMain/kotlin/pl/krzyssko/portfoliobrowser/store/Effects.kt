@@ -5,6 +5,7 @@ import pl.krzyssko.portfoliobrowser.navigation.Route
 
 sealed class UserSideEffects {
     object None: UserSideEffects()
+    class BottomSheet(val message: String): UserSideEffects()
     class Toast(val message: String): UserSideEffects()
     class Trace(val message: String) : UserSideEffects()
     class NavigateTo(val route: Route) : UserSideEffects()

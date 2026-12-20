@@ -90,6 +90,11 @@ abstract class BaseAuth(protected val config: Configuration) : Auth {
         } as? User.Authenticated
     }
 
+    abstract suspend fun sendEmailVerificationFlow(onSuccess: suspend () -> Unit, onError: suspend () -> Unit)
+    abstract fun startEmailVerificationMonitor(
+        intervalMs: Long = 3000L
+    )
+    abstract fun stopEmailVerificationMonitor()
     abstract fun userFlow(): Flow<UserInfo?>
     abstract suspend fun sendEmailVerificationFlow()
     protected abstract suspend fun signInAnonymous(): User?

@@ -8,18 +8,24 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,11 +33,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -221,12 +230,15 @@ fun handleSideEffects(
     effect: UserSideEffects,
     parentNavController: NavHostController? = null,
     homeNavController: NavHostController? = null,
-    context: Context? = null) {
+    context: Context? = null,
+    onBottomSheet: (String) -> Unit = {}
+) {
     when (effect) {
         is UserSideEffects.NavigateTo -> handleNavigation(effect, parentNavController, homeNavController)
         is UserSideEffects.Toast -> Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
         is UserSideEffects.Trace -> logging.debug(effect.message)
         is UserSideEffects.Error -> effect.throwable?.printStackTrace()
+        is UserSideEffects.BottomSheet -> onBottomSheet(effect.message)
         else -> {}
     }
 }
@@ -236,12 +248,22 @@ fun handleNavigation(
     parentNavController: NavHostController? = null,
     homeNavController: NavHostController? = null,
 ) {
+    if (effect.popFromBackStack) {
+        when (effect.route) {
+            is Route.HomeRoute -> homeNavController?.popBackStack(effect.route, inclusive = true)
+            else -> parentNavController?.popBackStack(effect.route, inclusive = true)
+        }
+        return
+    }
     when (effect.route) {
         is Route.HomeRoute -> {
             homeNavController?.navigate(effect.route) {
                 when (effect.route) {
                     is Route.Home -> {
                         popUpTo(Route.Welcome) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                    is Route.List -> {
                         launchSingleTop = true
                     }
                     else -> {}
@@ -253,6 +275,9 @@ fun handleNavigation(
                 when (effect.route) {
                     is Route.Welcome -> {
                         popUpTo(Route.HomeRoot) { inclusive = true }
+                    }
+                    is Route.EmailVerification -> {
+                        launchSingleTop = true
                     }
                     else -> {}
                 }
@@ -270,11 +295,14 @@ fun AppContent(
     listViewModel: ProjectViewModel,
     profileViewModel: ProfileViewModel
 ) {
+    var bottomSheetMessage by remember { mutableStateOf<String?>(null) }
+
     profileViewModel.login.collectSideEffect {
         handleSideEffects(
             it,
             parentNavController = navController,
-            context = context
+            context = context,
+            onBottomSheet = { message -> bottomSheetMessage = message }
         )
     }
     NavHost(
@@ -378,7 +406,8 @@ fun AppContent(
                         it,
                         parentNavController = navController,
                         homeNavController = homeNavController,
-                        context = context
+                        context = context,
+                        onBottomSheet = { message -> bottomSheetMessage = message }
                     )
                 }
                 HomeScaffold(
@@ -398,22 +427,23 @@ fun AppContent(
                             parentNavController = navController,
                             navController = homeNavController,
                             projectViewModel = listViewModel,
-                            profileViewModel = profileViewModel
+                            profileViewModel = profileViewModel,
+                            onBottomSheet = { message -> bottomSheetMessage = message }
                         )
                     }
                 }
             }
             navigation<Route.Onboarding>(startDestination = Route.EmailVerification) {
-                dialog<Route.EmailVerification> {
+                dialog<Route.EmailVerification>(
+                    dialogProperties = DialogProperties(
+                        dismissOnBackPress = false,
+                        dismissOnClickOutside = false
+                    )
+                ) {
                     val onboarding by profileViewModel.onboarding.collectAsState()
                     EmailVerificationDialog(
                         title = stringResource(R.string.verification_needed),
-                        state = onboarding,
-                        onDismiss = { navController.popBackStack() },
-                        onRetry = {
-                            navController.popBackStack()
-//                            profileViewModel.authenticateUser(context, login, password)
-                        }
+                        state = onboarding
                     )
                 }
                 dialog<Route.ProviderImport> {
@@ -463,6 +493,40 @@ fun AppContent(
             }
         }
     }
+
+    bottomSheetMessage?.let { message ->
+        val sheetState = rememberModalBottomSheetState()
+        val scope = rememberCoroutineScope()
+        ModalBottomSheet(
+            onDismissRequest = { bottomSheetMessage = null },
+            sheetState = sheetState
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                TextButton(
+                    onClick = {
+                        scope.launch { sheetState.hide() }.invokeOnCompletion {
+                            if (!sheetState.isVisible) {
+                                bottomSheetMessage = null
+                            }
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Text(text = "Dismiss")
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -473,7 +537,8 @@ fun HomeContent(
     parentNavController: NavHostController,
     navController: NavHostController,
     projectViewModel: ProjectViewModel,
-    profileViewModel: ProfileViewModel
+    profileViewModel: ProfileViewModel,
+    onBottomSheet: (String) -> Unit = {}
 ) {
     NavHost(
         navController = navController,
@@ -495,7 +560,8 @@ fun HomeContent(
                         it,
                         parentNavController = parentNavController,
                         homeNavController = navController,
-                        context = context
+                        context = context,
+                        onBottomSheet = onBottomSheet
                     )
                 }
                 ListScreen(
@@ -534,7 +600,8 @@ fun HomeContent(
                         it,
                         parentNavController = parentNavController,
                         homeNavController = navController,
-                        context = context
+                        context = context,
+                        onBottomSheet = onBottomSheet
                     )
                 }
                 val details by projectViewModel.details.collectAsState()
@@ -572,7 +639,8 @@ fun HomeContent(
                     it,
                     parentNavController = parentNavController,
                     homeNavController = navController,
-                    context = context
+                    context = context,
+                    onBottomSheet = onBottomSheet
                 )
             }
             ProfileScreen(

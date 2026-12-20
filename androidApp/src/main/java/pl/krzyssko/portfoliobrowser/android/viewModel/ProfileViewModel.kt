@@ -17,7 +17,6 @@ import pl.krzyssko.portfoliobrowser.business.toUser
 import pl.krzyssko.portfoliobrowser.data.Profile
 import pl.krzyssko.portfoliobrowser.data.Source
 import pl.krzyssko.portfoliobrowser.data.User
-import kotlin.text.compareTo
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileViewModel : ViewModel(), KoinComponent {

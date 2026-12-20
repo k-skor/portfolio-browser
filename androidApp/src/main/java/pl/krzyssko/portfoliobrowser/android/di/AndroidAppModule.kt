@@ -13,7 +13,7 @@ val androidAppModule = module {
         ProjectViewModel(
             handle,
             get(qualifier = NAMED_FIRESTORE),
-//            get(qualifier = NAMED_AZURE),
+            get(qualifier = NAMED_AZURE),
             get())
     }
     viewModel {

@@ -2,7 +2,8 @@ package pl.krzyssko.portfoliobrowser.api
 
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.auth.providers.BearerTokens
-import io.ktor.client.request.HttpRequestBuilder
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import pl.krzyssko.portfoliobrowser.platform.Configuration
@@ -16,11 +17,9 @@ data class AzureTokenResponse(
 )
 
 interface AzureTokenProvider {
-    val token: String
-    val refreshToken: String
+    val tokens: StateFlow<Result<BearerTokens?>>
     suspend fun initialize()
-    suspend fun getAccessToken(): String?
-    suspend fun refreshToken(oldTokens: BearerTokens?, requestBlock: HttpRequestBuilder.() -> Unit): BearerTokens?
+    suspend fun refresh(oldTokens: BearerTokens?)
 }
 
 expect fun getAzureTokenProvider(httpClient: HttpClient, configuration: Configuration): AzureTokenProvider

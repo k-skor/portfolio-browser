@@ -9,5 +9,5 @@ interface AzureApi {
         top: Int? = null,
         skip: Int? = null,
         filter: String? = null
-    ): AzureSearchResponse<SearchDocDto>
+    ): Result<AzureSearchResponse<SearchDocDto>>
 }

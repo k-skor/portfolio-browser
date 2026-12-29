@@ -29,14 +29,13 @@ class AzureSearchRepository(
 
     override suspend fun nextSearchPage(query: String, nextPageKey: Any?): Result<List<Project>> {
         val skip = (nextPageKey as? Int) ?: 0
-        
+
         return runCatching {
             val response = azureApi.searchProjects(
                 searchPhrase = query,
                 top = azureSearchPagingState.pageSize,
                 skip = skip
-            )
-
+            ).getOrThrow()
             getLogging().debug("nextSearchPage: search=$response")
             repository.fetchProjectsByIds(response.value.map { it.toSearchDoc().id }).getOrThrow()
         }

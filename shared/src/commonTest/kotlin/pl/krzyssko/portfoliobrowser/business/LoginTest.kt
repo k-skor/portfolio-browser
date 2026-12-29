@@ -133,12 +133,10 @@ class LoginTest {
             expectInitialState()
             containerHost.login(null)
 
+            val state = awaitState()
+            assertTrue(state is LoginState.Error && state.reason is AuthAccountExistsException)
             val effect = awaitSideEffect()
-            assertTrue(
-                effect is UserSideEffects.NavigateTo && effect.route is Route.AccountsMerge,
-                "Expected AccountsMerge navigation but was $effect"
-            )
-            expectState(LoginState.LinkInProgress)
+            assertTrue(effect is UserSideEffects.Error && effect.throwable is AuthAccountExistsException)
         }
     }
 
@@ -212,9 +210,7 @@ class LoginTest {
 
             containerHost.link(null)
 
-            val toast = awaitSideEffect()
-            assertTrue(toast is UserSideEffects.Toast)
-
+            expectState(LoginState.LinkInProgress)
             expectState {
                 LoginState.Authenticated(
                     result.copy(
@@ -222,6 +218,30 @@ class LoginTest {
                     )
                 )
             }
+        }
+    }
+
+    @Test
+    fun `test link account exists exception`() = runTest(UnconfinedTestDispatcher()) {
+        val account = Account("uid123", "initialName", "user@github.com", null, true, false)
+        val auth = FakeAuth(initialAccount = account).apply {
+            onSignIn = { _, _ -> throw AuthAccountExistsException(Exception()) }
+        }
+        val login = createLogin(auth)
+
+        login.test(this) {
+            expectInitialState()
+            containerHost.initialize()
+            expectState { LoginState.Authenticated(User.Authenticated(account)) }
+
+            containerHost.link(null)
+
+            expectState(LoginState.LinkInProgress)
+            val effect = awaitSideEffect()
+            assertTrue(
+                effect is UserSideEffects.NavigateTo && effect.route is Route.AccountsMerge,
+                "Expected AccountsMerge navigation but was $effect"
+            )
         }
     }
 

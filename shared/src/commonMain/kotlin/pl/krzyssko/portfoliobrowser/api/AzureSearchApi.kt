@@ -24,9 +24,13 @@ class AzureSearchApi(private val httpClient: HttpClient, private val configurati
         top: Int?,
         skip: Int?,
         filter: String?
-    ): AzureSearchResponse<SearchDocDto> {
-        val endpoint = configuration.data.azureSearchEndpoint ?: throw Exception("Missing azureSearchEndpoint")
-        val index = configuration.data.azureSearchIndex ?: throw Exception("Missing azureSearchIndex")
+    ): Result<AzureSearchResponse<SearchDocDto>> {
+        val endpoint = configuration.data.azureSearchEndpoint ?: return Result.failure(
+            IllegalStateException("Missing azureSearchEndpoint.")
+        )
+        val index = configuration.data.azureSearchIndex ?: return Result.failure(
+            IllegalStateException("Missing azureSearchIndex.")
+        )
 
         val url = "$endpoint/indexes('$index')/docs/search.post.search?api-version=$apiVersion"
 
@@ -44,9 +48,9 @@ class AzureSearchApi(private val httpClient: HttpClient, private val configurati
 
         return if (response.status == HttpStatusCode.OK) {
             val text = response.bodyAsText()
-            json.decodeFromString<AzureSearchResponse<SearchDocDto>>(text)
+            Result.success(json.decodeFromString<AzureSearchResponse<SearchDocDto>>(text))
         } else {
-            AzureSearchResponse(0, emptyList())
+            Result.failure(Error("Azure Search API request failed."))
         }
     }
 }

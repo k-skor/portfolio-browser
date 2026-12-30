@@ -67,7 +67,22 @@ class LoginTest {
         login.test(this) {
             expectInitialState()
             containerHost.initialize()
-            // No state change expected as it's already Initialized
+            expectState(LoginState.Unauthenticated)
+        }
+    }
+
+    @Test
+    fun `test welcome is idempotent when not signed in`() = runTest(UnconfinedTestDispatcher()) {
+        val login = createLogin(FakeAuth())
+        login.test(this) {
+            expectInitialState()
+            containerHost.welcome()
+            expectState(LoginState.Unauthenticated)
+            val effect = awaitSideEffect()
+            assertTrue(effect is UserSideEffects.NavigateTo && effect.route is Route.Welcome)
+
+            containerHost.welcome()
+            // No additional state change or side effect expected
         }
     }
 
@@ -138,7 +153,6 @@ class LoginTest {
                 effect is UserSideEffects.NavigateTo && effect.route is Route.AccountsMerge,
                 "Expected AccountsMerge navigation but was $effect"
             )
-            expectState(LoginState.LinkInProgress)
         }
     }
 
@@ -174,7 +188,7 @@ class LoginTest {
 
             containerHost.reset()
 
-            expectState(LoginState.Initialized)
+            expectState(LoginState.Unauthenticated)
             val effect = awaitSideEffect()
             assertTrue(effect is UserSideEffects.NavigateTo && effect.route is Route.Welcome)
             assertEquals(false, auth.isUserSignedIn, "Expected user to be signed out")
@@ -212,9 +226,7 @@ class LoginTest {
 
             containerHost.link(null)
 
-            val toast = awaitSideEffect()
-            assertTrue(toast is UserSideEffects.Toast)
-
+            expectState(LoginState.LinkInProgress)
             expectState {
                 LoginState.Authenticated(
                     result.copy(
@@ -222,6 +234,30 @@ class LoginTest {
                     )
                 )
             }
+        }
+    }
+
+    @Test
+    fun `test link account exists exception`() = runTest(UnconfinedTestDispatcher()) {
+        val account = Account("uid123", "initialName", "user@github.com", null, true, false)
+        val auth = FakeAuth(initialAccount = account).apply {
+            onSignIn = { _, _ -> throw AuthAccountExistsException(Exception()) }
+        }
+        val login = createLogin(auth)
+
+        login.test(this) {
+            expectInitialState()
+            containerHost.initialize()
+            expectState { LoginState.Authenticated(User.Authenticated(account)) }
+
+            containerHost.link(null)
+
+            expectState(LoginState.LinkInProgress)
+            val effect = awaitSideEffect()
+            assertTrue(
+                effect is UserSideEffects.NavigateTo && effect.route is Route.AccountsMerge,
+                "Expected AccountsMerge navigation but was $effect"
+            )
         }
     }
 
@@ -238,7 +274,7 @@ class LoginTest {
 
             containerHost.delete()
 
-            expectState(LoginState.Initialized)
+            expectState(LoginState.Unauthenticated)
             val effect = awaitSideEffect()
             assertTrue(effect is UserSideEffects.NavigateTo && effect.route is Route.Welcome)
             assertEquals(false, auth.isUserSignedIn, "Expected user to be signed out")

@@ -1,9 +1,9 @@
 package pl.krzyssko.portfoliobrowser.store
 
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.orbitmvi.orbit.Container
 import org.orbitmvi.orbit.ContainerHost
@@ -21,11 +21,11 @@ abstract class OrbitStore<TState : Any>(
     private fun createContainer(config: StoreConfig<TState>) {
         container = config.coroutineScope.container(
             initialState = initialState,
+            buildSettings = {
+                exceptionHandler = config.exceptionHandler
+            },
             onCreate = config.onCreateBlock
         )
-        config.coroutineScope.launch {
-            config.onInitBlock?.invoke()
-        }
     }
 
     val stateFlow: StateFlow<TState>
@@ -41,13 +41,9 @@ abstract class OrbitStore<TState : Any>(
 
 class StoreConfig<TState : Any>(val coroutineScope: CoroutineScope) {
     var onCreateBlock: OrbitStoreSyntax<TState>? = null
-    var onInitBlock: (suspend () -> Unit)? = null
+    var exceptionHandler: CoroutineExceptionHandler? = null
 }
 
 fun <TState : Any> StoreConfig<TState>.onCreate(block: OrbitStoreSyntax<TState>) {
-    this.onCreateBlock = block
-}
-
-fun <TState : Any> StoreConfig<TState>.onInitialize(block: OrbitStoreSyntax<TState>) {
     this.onCreateBlock = block
 }

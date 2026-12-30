@@ -4,7 +4,6 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpResponseValidator
 import io.ktor.client.plugins.auth.Auth
-import io.ktor.client.plugins.auth.providers.BearerTokens
 import io.ktor.client.plugins.auth.providers.bearer
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
@@ -12,7 +11,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import org.koin.core.qualifier.named
 import org.koin.dsl.bind
@@ -52,6 +50,7 @@ import pl.krzyssko.portfoliobrowser.auth.Auth as PlatformAuth
 val NAMED_GITHUB = named("github")
 val NAMED_FIRESTORE = named("firestore")
 val NAMED_AZURE = named("azure")
+val NAMED_AZURE_AUTH = named("azure_auth")
 
 fun sharedAppModule() = module {
     includes(platformModule())
@@ -71,12 +70,26 @@ fun sharedAppModule() = module {
 
     factory(NAMED_AZURE) { AzureSearchRepository(get(), get(qualifier = NAMED_FIRESTORE)) } bind SearchRepository::class
 
+    single(NAMED_AZURE_AUTH) {
+        HttpClient(CIO) {
+            install(ContentNegotiation) {
+                json(Json {
+                    ignoreUnknownKeys = true
+                    isLenient = true
+                })
+            }
+            expectSuccess = true
+        }
+    }
+
     single<AzureTokenProvider> {
-        val azureHttpClient = get<HttpClient> (qualifier = NAMED_AZURE)
-        getAzureTokenProvider(azureHttpClient, get())
+        val azureAuthClient = get<HttpClient>(qualifier = NAMED_AZURE_AUTH)
+        getAzureTokenProvider(azureAuthClient, get())
     }
     
     single(NAMED_AZURE) {
+        val provider = get<AzureTokenProvider>()
+        val logging = get<Logging>()
         HttpClient(CIO) {
             install(ContentNegotiation) {
                 json(Json {
@@ -88,16 +101,15 @@ fun sharedAppModule() = module {
             install(Auth) {
                 bearer {
                     loadTokens {
-                        val provider = get<AzureTokenProvider>()
-                        BearerTokens(provider.token, provider.refreshToken)
+                        provider.tokens.value
+                            .onFailure { logging.debug("Error getting the Azure token. ${it.message}") }
+                            .getOrNull()
                     }
                     refreshTokens {
-                        withContext(Dispatchers.IO) {
-                            val provider = get<AzureTokenProvider>()
-                            provider.refreshToken(oldTokens) {
-                                markAsRefreshTokenRequest()
-                            }
-                        }
+                        provider.refresh(oldTokens)
+                        provider.tokens.value
+                            .onFailure { logging.debug("Error refreshing the Azure token. ${it.message}") }
+                            .getOrNull()
                     }
                 }
             }
@@ -157,7 +169,7 @@ fun sharedAppModule() = module {
             Dispatchers.IO,
             get(),
             get(),
-            get()
+            get(qualifier = NAMED_GITHUB)
         )
     }
     factory<UserProfile> { (coroutineScope: CoroutineScope) ->

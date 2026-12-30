@@ -26,6 +26,7 @@ sealed class ProjectsQueryState {
 
 sealed class LoginState {
     data object Initialized : LoginState()
+    data object Unauthenticated : LoginState()
     data object LinkInProgress : LoginState()
     data class Authenticated(
         val user: User,

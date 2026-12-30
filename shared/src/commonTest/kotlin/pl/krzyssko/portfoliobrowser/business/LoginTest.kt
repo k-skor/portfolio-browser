@@ -67,7 +67,22 @@ class LoginTest {
         login.test(this) {
             expectInitialState()
             containerHost.initialize()
-            // No state change expected as it's already Initialized
+            expectState(LoginState.Unauthenticated)
+        }
+    }
+
+    @Test
+    fun `test welcome is idempotent when not signed in`() = runTest(UnconfinedTestDispatcher()) {
+        val login = createLogin(FakeAuth())
+        login.test(this) {
+            expectInitialState()
+            containerHost.welcome()
+            expectState(LoginState.Unauthenticated)
+            val effect = awaitSideEffect()
+            assertTrue(effect is UserSideEffects.NavigateTo && effect.route is Route.Welcome)
+
+            containerHost.welcome()
+            // No additional state change or side effect expected
         }
     }
 
@@ -133,10 +148,11 @@ class LoginTest {
             expectInitialState()
             containerHost.login(null)
 
-            val state = awaitState()
-            assertTrue(state is LoginState.Error && state.reason is AuthAccountExistsException)
             val effect = awaitSideEffect()
-            assertTrue(effect is UserSideEffects.Error && effect.throwable is AuthAccountExistsException)
+            assertTrue(
+                effect is UserSideEffects.NavigateTo && effect.route is Route.AccountsMerge,
+                "Expected AccountsMerge navigation but was $effect"
+            )
         }
     }
 
@@ -172,7 +188,7 @@ class LoginTest {
 
             containerHost.reset()
 
-            expectState(LoginState.Initialized)
+            expectState(LoginState.Unauthenticated)
             val effect = awaitSideEffect()
             assertTrue(effect is UserSideEffects.NavigateTo && effect.route is Route.Welcome)
             assertEquals(false, auth.isUserSignedIn, "Expected user to be signed out")
@@ -258,7 +274,7 @@ class LoginTest {
 
             containerHost.delete()
 
-            expectState(LoginState.Initialized)
+            expectState(LoginState.Unauthenticated)
             val effect = awaitSideEffect()
             assertTrue(effect is UserSideEffects.NavigateTo && effect.route is Route.Welcome)
             assertEquals(false, auth.isUserSignedIn, "Expected user to be signed out")

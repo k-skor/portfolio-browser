@@ -218,7 +218,7 @@ class AndroidAuth(configuration: Configuration): BaseAuth(configuration) {
 fun FirebaseUser.toAccount(): Account = Account(
     this.uid,
     this.displayName,
-    this.email!!,
+    this.email,
     this.photoUrl?.toString(),
     this.isEmailVerified,
     this.isAnonymous

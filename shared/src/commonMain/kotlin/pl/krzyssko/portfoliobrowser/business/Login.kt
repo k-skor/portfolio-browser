@@ -7,7 +7,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.orbitmvi.orbit.annotation.OrbitExperimental
@@ -23,7 +22,6 @@ import pl.krzyssko.portfoliobrowser.store.LoginState
 import pl.krzyssko.portfoliobrowser.store.OrbitStore
 import pl.krzyssko.portfoliobrowser.store.UserSideEffects
 import pl.krzyssko.portfoliobrowser.store.onCreate
-import pl.krzyssko.portfoliobrowser.store.onInitialize
 import pl.krzyssko.portfoliobrowser.util.Response
 import pl.krzyssko.portfoliobrowser.util.getOrNull
 
@@ -44,19 +42,15 @@ class Login(
             postSideEffect(UserSideEffects.NavigateTo(throwable.toRoute()))
         }
     }
-    private val coroutineScope = CoroutineScope(SupervisorJob() + exceptionHandler)
+    private val coroutineScope = CoroutineScope(SupervisorJob())
 
     init {
         storeConfig(coroutineScope) {
+            exceptionHandler = this@Login.exceptionHandler
             onCreate {
                 repeatOnSubscription {
-                    launch {
-                        stateFlow.collect(::handleInternalState)
-                    }
+                    stateFlow.collect(::handleInternalState)
                 }
-            }
-            onInitialize {
-                initialize()
             }
         }
     }
@@ -73,14 +67,19 @@ class Login(
     }
 
     fun welcome() = intent {
-        if (state is LoginState.Initialized) {
+        if (state !is LoginState.Initialized) return@intent
+        initialize()
+        if (state is LoginState.Unauthenticated) {
             postSideEffect(UserSideEffects.NavigateTo(Route.Welcome))
         }
     }
 
-    fun initialize() = intent {
-        if (auth.isUserSignedIn) {
-            val account = auth.userAccount!!
+    @OptIn(OrbitExperimental::class)
+    suspend fun initialize() = subIntent {
+        if (state !is LoginState.Initialized) return@subIntent
+
+        val account = auth.userAccount
+        if (auth.isUserSignedIn && account != null) {
             val user = if (account.anonymous) {
                 User.Guest
             } else {
@@ -91,10 +90,8 @@ class Login(
             }
         } else {
             reduce {
-                LoginState.Initialized
+                LoginState.Unauthenticated
             }
-            // TODO: zamiast side effect sprawdzić stan przy inicjalizacji UI
-            //postSideEffect(UserSideEffects.NavigateTo(Route.Welcome))
         }
     }
 
@@ -125,6 +122,8 @@ class Login(
                 }
                 postSideEffect(UserSideEffects.NavigateTo(Route.HomeRoot))
             }
+        } catch (e: AuthAccountExistsException) {
+            displayWarningDialog()
         } catch (e: Exception) {
             handleException(e)
         }
@@ -156,7 +155,7 @@ class Login(
         }
         config.clear()
         reduce {
-            LoginState.Initialized
+            LoginState.Unauthenticated
         }
         postSideEffect(UserSideEffects.NavigateTo(Route.Welcome))
     }
@@ -177,7 +176,7 @@ class Login(
         auth.signOut()
         config.clear()
         reduce {
-            LoginState.Initialized
+            LoginState.Unauthenticated
         }
         postSideEffect(UserSideEffects.NavigateTo(Route.Welcome))
     }
@@ -193,8 +192,6 @@ class Login(
         }
     }
 
-
-    // TODO: dokończyć i przenieść linkowanie konta
     fun link(uiHandler: Any?) = intent {
         reduce {
             LoginState.LinkInProgress
@@ -258,44 +255,42 @@ class Login(
     //        }
     //}
 
-    private suspend fun loginAnonymous() = auth.startSignInFlow(uiHandler = null, providerType = Auth.LoginMethod.Anonymous)
+    private suspend fun loginAnonymous() =
+        auth.startSignInFlow(uiHandler = null, providerType = Auth.LoginMethod.Anonymous)
 
     private suspend fun loginProvider(
         uiHandler: Any?,
         refresh: Boolean = false,
         forceSignIn: Boolean = false
-    ) =
-        auth.startSignInFlow(
-            uiHandler = uiHandler,
-            providerType = Auth.LoginMethod.GitHub,
-            refresh = refresh,
-            linkWithProvider = !forceSignIn && auth.shouldLinkAccounts(Auth.LoginMethod.GitHub)
-        )
+    ) = auth.startSignInFlow(
+        uiHandler = uiHandler,
+        providerType = Auth.LoginMethod.GitHub,
+        refresh = refresh,
+        linkWithProvider = !forceSignIn && auth.shouldLinkAccounts(Auth.LoginMethod.GitHub)
+    )
 
     private suspend fun loginEmail(
         uiHandler: Any?,
         login: String,
         password: String,
         create: Boolean = false
-    ) =
-        auth.startSignInFlow(
-            uiHandler = uiHandler,
-            providerType = Auth.LoginMethod.Email,
-            login = login,
-            password = password,
-            create = create
-        )
+    ) = auth.startSignInFlow(
+        uiHandler = uiHandler,
+        providerType = Auth.LoginMethod.Email,
+        login = login,
+        password = password,
+        create = create
+    )
 
-    private suspend fun linkProvider(uiHandler: Any?) =
-        auth.startSignInFlow(
-            uiHandler,
-            providerType = Auth.LoginMethod.GitHub,
-            linkWithProvider = true
-        )
+    private suspend fun linkProvider(uiHandler: Any?) = auth.startSignInFlow(
+        uiHandler,
+        providerType = Auth.LoginMethod.GitHub,
+        linkWithProvider = true
+    )
 
     private suspend fun fetchGitHubUser(user: User.Authenticated): String? {
         config.update(ConfigurationData(gitHubApiToken = user.oauthAccessToken.orEmpty()))
-        val gitHubUser = userRepository.fetchUser().getOrNull()
+        val gitHubUser = userRepository.fetchUser().getOrThrow()
         config.update(config.data.copy(gitHubApiUser = gitHubUser, lastSignInMethod = user.signInMethod.orEmpty()))
         return gitHubUser
     }
@@ -314,6 +309,7 @@ fun StateFlow<LoginState>.toUser() =
     map {
         when (it) {
             is LoginState.LinkInProgress,
+            is LoginState.Unauthenticated,
             is LoginState.Initialized -> Response.Pending
             is LoginState.Authenticated -> Response.Ok(it.user)
             is LoginState.Error -> Response.Error(it.reason)
